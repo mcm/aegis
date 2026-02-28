@@ -1,0 +1,65 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: aegis-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: aegis
+      POSTGRES_PASSWORD: aegis
+      POSTGRES_DB: aegis
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aegis -d aegis"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: aegis-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  aegis:
+    build:
+      context: ./src
+      dockerfile: Dockerfile
+    container_name: aegis-app
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: postgresql://aegis:aegis@postgres:5432/aegis
+      REDIS_URL: redis://redis:6379
+      OIDC_ISSUER: https://3000--main--review-and-execute-the-0d21--steve-spico.dev.smcm.xyz
+      NODE_ENV: production
+      # Secrets — override these with real values in production
+      OIDC_COOKIE_SECRET: ${OIDC_COOKIE_SECRET:-dev-cookie-secret-must-be-32-chars-min!!}
+      SIGNING_KEY_ENCRYPTION_SECRET: ${SIGNING_KEY_ENCRYPTION_SECRET:-dev-signing-key-encryption-secret!!}
+      TOTP_ENCRYPTION_SECRET: ${TOTP_ENCRYPTION_SECRET:-dev-totp-encryption-secret-32chr!}
+      DEVICE_TRUST_SECRET: ${DEVICE_TRUST_SECRET:-dev-device-trust-secret-32-chars!!}
+      WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-3000--main--review-and-execute-the-0d21--steve-spico.dev.smcm.xyz}
+      WEBAUTHN_RP_NAME: ${WEBAUTHN_RP_NAME:-Aegis}
+      WEBAUTHN_ORIGIN: https://3000--main--review-and-execute-the-0d21--steve-spico.dev.smcm.xyz
+      GLOBAL_MFA_POLICY: ${GLOBAL_MFA_POLICY:-optional}
+      RESEND_API_KEY: ${RESEND_API_KEY:-mock}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  redis_data:
